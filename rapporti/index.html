@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow"><title>CIGEA / FISIOIGEA - Accesso rapporti</title><style>
+*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#eef5f4;color:#183247;font:15px system-ui,sans-serif}main{width:min(430px,calc(100% - 32px));background:white;padding:30px;border:1px solid #d9e4e6;border-radius:20px;box-shadow:0 22px 65px #173e5018}strong{color:#b94b00;font-size:16px}h1{font-size:24px;margin:24px 0 8px}p{color:#506b7b;line-height:1.5;font-size:13px}label{display:block;font-weight:650;font-size:13px;margin:16px 0 7px}input,button{font:inherit;width:100%;padding:12px;border:1px solid #b9cdd3;border-radius:9px}button{background:#117b75;color:white;font-weight:700;margin-top:20px;border:none;cursor:pointer}button:disabled{opacity:.55;cursor:wait}#status{overflow-wrap:anywhere;color:#9f2929}#status:empty{display:none}[hidden]{display:none!important}
+</style></head><body><main><strong>CIGEA / FISIOIGEA</strong><h1>Rapporti fisioterapici</h1><p>Accesso web riservato. Usa le credenziali personali del gestionale.</p><form id="login"><label for="username">Nome utente</label><input id="username" autocomplete="username" autocapitalize="none" spellcheck="false" required><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required><button id="go" type="submit">Accedi</button></form><p id="status" role="status" aria-live="polite"></p><p>Server dati: Svizzera / Zurigo. Accesso web inizialmente riservato agli amministratori.</p></main>
+<script>
+'use strict';
+const BASE='https://osgccnpfpxstcyrynxxs.supabase.co';
+const KEY='sb_publishable_itPhFbg1sO95tMjTT770kA_rhaGlJY4';
+const SESSION='cigea-suite-session-zurigo-v1';
+const OBJECT=BASE+'/storage/v1/object/authenticated/rapporti-web/rapporti.html';
+const $=id=>document.getElementById(id);
+const form=$('login'),go=$('go'),status=$('status');
+const busy=on=>{go.disabled=on;go.textContent=on?'Verifica in corso...':'Accedi';};
+const clear=()=>{try{sessionStorage.removeItem(SESSION);}catch(_){}};
+function load(){try{return JSON.parse(sessionStorage.getItem(SESSION)||'null');}catch(_){return null;}}
+function save(s){sessionStorage.setItem(SESSION,JSON.stringify(s));}
+function headers(t){return {apikey:KEY,Authorization:'Bearer '+t};}
+async function verify(s){
+ if(!s?.access_token||!s?.user?.id)throw Error('Accesso richiesto.');
+ const r=await fetch(BASE+'/rest/v1/app_users?select=auth_user_id,username,display_name,profile,active,permissions,must_change_password&auth_user_id=eq.'+encodeURIComponent(s.user.id),{headers:headers(s.access_token),cache:'no-store',referrerPolicy:'no-referrer'});
+ const rows=await r.json().catch(()=>null),u=Array.isArray(rows)&&rows.length===1?rows[0]:null;
+ if(!r.ok||!u||u.auth_user_id!==s.user.id||u.active!==true)throw Error('Sessione non valida o account non attivo.');
+ if(u.must_change_password!==false)throw Error('Aggiorna prima la password nell’app esistente.');
+ if(u.permissions?.view_all!==true||u.permissions?.manage_users!==true)throw Error('Accesso web di prova riservato agli amministratori. Usa l’app esistente.');
+ return {...s,user:{id:u.auth_user_id,username:u.username,display_name:u.display_name,profile:u.profile,permissions:u.permissions,must_change_password:false}};
+}
+async function launch(s){
+ s=await verify(s);
+ status.textContent='Apertura del gestionale protetto...';
+ const r=await fetch(OBJECT,{headers:headers(s.access_token),cache:'no-store',referrerPolicy:'no-referrer'});
+ if(!r.ok)throw Error('Il file privato non e disponibile o non sei autorizzato. Contatta l’amministratore.');
+ const html=await r.text();
+ if(!/^\s*<!doctype html>/i.test(html)||!html.includes('cigea-auth-gate-runtime')||!html.includes('cigea-module-bundle'))throw Error('Il file del gestionale non e valido.');
+ // Preserve the current HTTPS path, query string and session used by the original app.
+ save(s);
+ document.open();document.write(html);document.close();
+}
+function failed(e){clear();status.textContent=e?.message||'Accesso non riuscito.';busy(false);}
+form.addEventListener('submit',async e=>{
+ e.preventDefault();busy(true);status.textContent='';
+ const username=$('username').value.trim().toLowerCase(),password=$('password').value;$('password').value='';
+ try{
+  const r=await fetch(BASE+'/functions/v1/login-app-user',{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({username,password}),cache:'no-store',referrerPolicy:'no-referrer'});
+  const x=await r.json().catch(()=>null);
+  if(!r.ok||!x?.access_token||!x?.user?.id)throw Error('Credenziali non valide o accesso non disponibile.');
+  if(x.user.must_change_password===true)throw Error('Aggiorna prima la password nell’app esistente.');
+  await launch({access_token:x.access_token,refresh_token:x.refresh_token||'',expires_in:Number(x.expires_in||3600),expires_at:Date.now()+Number(x.expires_in||3600)*1000,user:x.user});
+ }catch(e){failed(e);}
+});
+(async()=>{
+ try{
+  let s=load();
+  if(new URL(location.href).searchParams.has('cigeaModule')&&window.opener&&!window.opener.closed){
+   const owner=window.opener.parent;
+   if(typeof owner.CigeaEnsureCloudToken==='function'){
+    await owner.CigeaEnsureCloudToken();
+    s=JSON.parse(owner.sessionStorage.getItem(SESSION)||'null');
+   }
+  }
+  if(s?.access_token){busy(true);await launch(s);}
+ }catch(e){failed(e);}
+})();
+</script></body></html>
