@@ -7,10 +7,10 @@ el("dateM").value=date();el("dateF").value=date();
 function notify(s,kind=""){el("msg").textContent=s;el("msg").className="notice "+kind;window.scrollTo(0,0)}
 function allowed(p){return !!(profile&&profile.active===true&&profile.permissions&&profile.permissions[p]===true)}
 function syncSaveButtons(){
- const selected=!!patient,measure=selected&&allowed("edit_measurements"),photo=selected&&allowed("edit_photos");
+ const selected=!!patient,measure=selected&&!patient.nameAmbiguous&&allowed("edit_measurements"),photo=selected&&allowed("edit_photos");
  el("saveM").disabled=!measure;el("saveF").disabled=!photo;
  const st=el("savePermissionStatus");
- if(st)st.textContent=!selected?"Seleziona un paziente per abilitare il salvataggio.":measure&&photo?"Misure e fotografie abilitate.":measure?"Misure abilitate; fotografie non autorizzate.":photo?"Fotografie abilitate; misure non autorizzate.":"Salvataggio non autorizzato per questo account.";
+ if(st)st.textContent=!selected?"Seleziona un paziente per abilitare il salvataggio.":patient.nameAmbiguous?"Nome omonimo non univoco: storico e salvataggio misure sospesi fino alla verifica anagrafica.":measure&&photo?"Misure e fotografie abilitate.":measure?"Misure abilitate; fotografie non autorizzate.":photo?"Fotografie abilitate; misure non autorizzate.":"Salvataggio non autorizzato per questo account.";
 }
 function secureHeaders(extra={}){return Object.assign({apikey:KEY,Authorization:"Bearer "+auth.access_token},extra)}
 async function refresh(){if(!auth||!auth.refresh_token)throw Error("Sessione scaduta. Accedi nuovamente.");const r=await fetch(API+"/auth/v1/token?grant_type=refresh_token",{method:"POST",headers:{apikey:KEY,"Content-Type":"application/json"},body:JSON.stringify({refresh_token:auth.refresh_token}),cache:"no-store"});if(!r.ok)throw Error("Sessione scaduta. Accedi nuovamente.");let x=await r.json();auth=Object.assign({},auth,x)}
@@ -22,6 +22,47 @@ async function currentAuth(){let r=await api("/auth/v1/user");return r}
 el("cancelPassword").onclick=()=>{setPublic();notify("Accedi con le credenziali CIGEA.","ok")};
 el("passwordChangeForm").onsubmit=async ev=>{ev.preventDefault();const p=el("currentPwd").value,n=el("newPwd").value,c=el("confirmPwd").value;if(n!==c)return notify("Le due nuove password non coincidono.","error");if(n.length<10||n===p)return notify("Scegli una password nuova e diversa, con almeno 10 caratteri.","error");const btn=el("passwordChangeForm").querySelector("button");btn.disabled=true;try{let r=await fetch(API+"/functions/v1/change-app-password",{method:"POST",headers:secureHeaders({"Content-Type":"application/json"}),body:JSON.stringify({current_password:p,new_password:n}),cache:"no-store"});let x=await r.json();if(!r.ok||!x.ok)throw Error(x.error||"Cambio password non riuscito.");setPublic();notify("Password aggiornata. Accedi ora con la nuova password personale CIGEA.","ok")}catch(e){notify(e.message,"error")}finally{btn.disabled=false}};
 el("logout").onclick=async()=>{try{await api("/auth/v1/logout",{method:"POST"})}catch(_){}setPublic();notify("Sessione terminata.","ok")};
+
+function cigeaIdentityName(value){return String(value??'').normalize('NFC').trim().replace(/\s+/g,' ').toLocaleLowerCase('it');}
+function cigeaIdentityBirth(value){
+ const s=String(value??'').trim();let y,m,d,a;
+ if((a=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s))){[,y,m,d]=a;}
+ else if((a=/^(\d{1,2})[./](\d{1,2})[./](\d{4})$/.exec(s))){[,d,m,y]=a;}
+ else return '';
+ y=Number(y);m=Number(m);d=Number(d);
+ if(y<1900||y>new Date().getFullYear()||m<1||m>12||d<1||d>31)return '';
+ const dt=new Date(Date.UTC(y,m-1,d));if(dt.getUTCFullYear()!==y||dt.getUTCMonth()!==m-1||dt.getUTCDate()!==d||dt>Date.now())return '';
+ if((y===1970||y===1900)&&m===1&&d===1)return '';
+ return [y,String(m).padStart(2,'0'),String(d).padStart(2,'0')].join('-');
+}
+function cigeaIdentityKey(name,birth){const n=cigeaIdentityName(name),b=cigeaIdentityBirth(birth);return n&&b?JSON.stringify([n,b]):'';}
+function cigeaPhotoIdentityGroups(profiles,registryRows){
+ const byId=new Map(),byKey=new Map(),registryByName=new Map(),primaryById=new Map(),aliasesByPrimary=new Map();
+ for(const p of profiles){const id=String(p.id??'');if(!id)continue;byId.set(id,p);const k=cigeaIdentityKey(p.paziente,p.nascita);if(k){if(!byKey.has(k))byKey.set(k,[]);byKey.get(k).push(p);}}
+ for(const r of registryRows){const id=String(r.id??''),name=cigeaIdentityName(r.name);if(!id||id.startsWith('__')||!name||name==='database meta')continue;if(!registryByName.has(name))registryByName.set(name,[]);registryByName.get(name).push(r);}
+ for(const [name,rows] of registryByName){
+  if(rows.length!==1)continue;
+  const id=String(rows[0].id),p=byId.get(id);if(!p||cigeaIdentityName(p.paziente)!==name)continue;
+  const key=cigeaIdentityKey(p.paziente,p.nascita);if(!key)continue;
+  const group=(byKey.get(key)||[]).filter(a=>String(a.id)!==id);
+  if(group.some(a=>registryRows.some(r=>String(r.id)===String(a.id))))continue;
+  if(!group.length)continue;
+  aliasesByPrimary.set(id,group.map(a=>String(a.id)));
+  for(const a of group)primaryById.set(String(a.id),id);
+ }
+ return {primaryById,aliasesByPrimary};
+}
+async function readPatientDirectory(table,columns){
+ const page=500,rows=[],seen=new Set();
+ for(let offset=0;;offset+=page){
+  const values=await api("/rest/v1/"+table+"?select="+columns+"&order=id.asc&limit="+page+"&offset="+offset,{cache:"no-store"});
+  if(!Array.isArray(values))throw Error("Elenco pazienti non valido.");
+  for(const r of values){const id=String(r.id??"");if(!id||seen.has(id))throw Error("Archivio cambiato durante la lettura. Riprova.");seen.add(id);rows.push(r);}
+  if(values.length<page)return rows;
+ }
+}
+function directoryPatientLabel(p){return p.nameAmbiguous?p.paziente+" · "+(p.nascita||"Data di nascita da verificare"):p.paziente;}
+
 let lastPatientSync=0,patientSyncBusy=false;
 async function loadPatients(){
  if(patientSyncBusy)return;
@@ -29,12 +70,19 @@ async function loadPatients(){
  const button=el("refreshPatients");
  if(button)button.disabled=true;
  try{
-  const fresh=await api("/rest/v1/patients?select=id,paziente,nascita&order=paziente.asc&limit=2000",{cache:"no-store"});
-  if(!Array.isArray(fresh))throw Error("Elenco pazienti non valido");
-  patients=fresh;lastPatientSync=Date.now();
-  if(patient){
-   const current=patients.find(p=>p.id===patient.id);
-   if(current){patient=current;el("patientLabel").textContent=current.paziente;}
+  const selectedId=patient?.id,owner=profile;
+  const [fresh,registry]=await Promise.all([readPatientDirectory("patients","id,paziente,nascita"),readPatientDirectory("campisi_patient_records","id,name")]);
+  if(!auth||!profile||profile!==owner)return;
+  const grouped=cigeaPhotoIdentityGroups(fresh,registry),counts=new Map();
+  const unique=fresh.filter(p=>!grouped.primaryById.has(String(p.id)));
+  for(const p of unique){const n=cigeaIdentityName(p.paziente);counts.set(n,(counts.get(n)||0)+1);}
+  patients=unique.map(p=>({...p,nameAmbiguous:(counts.get(cigeaIdentityName(p.paziente))||0)>1})).sort((a,b)=>a.paziente.localeCompare(b.paziente,"it")||String(a.id).localeCompare(String(b.id)));
+  lastPatientSync=Date.now();
+  if(selectedId){
+   const canonical=grouped.primaryById.get(String(selectedId))||String(selectedId);
+   const current=patients.find(p=>String(p.id)===canonical);
+   if(current){patient=current;el("patientLabel").textContent=directoryPatientLabel(current);syncSaveButtons();if(current.nameAmbiguous)el("historyM").textContent="Identità omonima da verificare: misure non disponibili.";}
+   else {patient=null;el("patientArea").classList.add("hide");el("patientLabel").textContent="";syncSaveButtons();}
   }
   listPatients();
   el("searchStatus").textContent="Anagrafica aggiornata: "+patients.length+" pazienti disponibili.";
@@ -54,17 +102,17 @@ function listPatients(){
  searchMatches=q?patients.filter(p=>normalizePatient(p.paziente).includes(q)):[];
  const sel=el("patients"),previous=patient?.id||sel.value;
  sel.replaceChildren(new Option("Seleziona...",""));
- (q?searchMatches:patients).forEach(p=>sel.add(new Option(p.paziente,p.id)));
+ (q?searchMatches:patients).forEach(p=>sel.add(new Option(directoryPatientLabel(p),p.id)));
  if(previous&&[...sel.options].some(o=>o.value===previous))sel.value=previous;
  const results=el("searchResults");results.replaceChildren();results.classList.toggle("hide",!q);
  el("searchStatus").textContent=q?(searchMatches.length?searchMatches.length+" pazienti trovati. Tocca un risultato per aprirlo.":"Nessun paziente trovato. Prova un altro nome."):"Digita per cercare oppure usa la tendina.";
- if(q){searchMatches.slice(0,40).forEach(p=>{const btn=document.createElement("button");btn.type="button";btn.className="alt";btn.style.cssText="display:block;width:100%;text-align:left;border-radius:0;border-bottom:1px solid #e6eff1;background:white;color:#173949";btn.textContent=p.paziente;btn.addEventListener("click",()=>selectPatient(p.id));results.append(btn)})}
+ if(q){searchMatches.slice(0,40).forEach(p=>{const btn=document.createElement("button");btn.type="button";btn.className="alt";btn.style.cssText="display:block;width:100%;text-align:left;border-radius:0;border-bottom:1px solid #e6eff1;background:white;color:#173949";btn.textContent=directoryPatientLabel(p);btn.addEventListener("click",()=>selectPatient(p.id));results.append(btn)})}
 }
 async function selectPatient(id){
  patient=patients.find(p=>p.id===id)||null;
  el("patients").value=patient?.id||"";
  el("patientArea").classList.toggle("hide",!patient);
- el("patientLabel").textContent=patient?patient.paziente:"";
+ el("patientLabel").textContent=patient?directoryPatientLabel(patient):"";
  syncSaveButtons();
  if(patient){el("searchResults").classList.add("hide");el("searchStatus").textContent="Paziente selezionato: "+patient.paziente;await getMeasures()}
 }
@@ -73,9 +121,9 @@ el("search").addEventListener("search",listPatients);
 el("search").addEventListener("keydown",e=>{if(e.key==="Enter"&&searchMatches.length){e.preventDefault();selectPatient(searchMatches[0].id);el("search").blur()}});
 el("patients").onchange=()=>selectPatient(el("patients").value);
 function inputs(){let prior={};el("entries").querySelectorAll("input").forEach(i=>prior[i.dataset.pos]=i.value);let step=Math.max(1,Math.min(20,parseInt(el("step").value,10)||4));let max=Math.max(step,Math.min(120,parseInt(el("max").value,10)||56));el("entries").replaceChildren();for(let n=0;n<=max;n+=step){let lab=document.createElement("label"),span=document.createElement("span"),inp=document.createElement("input");span.textContent=n+" cm";span.className="muted";inp.type="number";inp.min="0";inp.max="250";inp.step="0.1";inp.inputMode="decimal";inp.dataset.pos=n;inp.value=prior[n]||"";lab.append(span,inp);el("entries").append(lab)}}el("step").onchange=inputs;el("max").onchange=inputs;inputs();
-el("saveM").onclick=async()=>{if(!patient||!allowed("edit_measurements"))return;let values={},bad=false;el("entries").querySelectorAll("input").forEach(i=>{if(i.value.trim()){let n=Number(i.value);if(!Number.isFinite(n)||n<=0||n>250)bad=true;else values[i.dataset.pos]=n}});if(bad||!Object.keys(values).length)return notify("Controlla le circonferenze.","error");if(!confirm("Salvare le misure di "+el("limb").value+" "+el("side").value+" per "+patient.paziente+"?"))return;let button=el("saveM");button.disabled=true;try{let u=await currentAuth();await api("/rest/v1/limb_measurements",{method:"POST",headers:{"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({id:Date.now()*1000+Math.floor(Math.random()*1000),patient:patient.paziente,measure_date:el("dateM").value,limb:el("limb").value,side:el("side").value,step:parseInt(el("step").value,10),measurements:values,note:el("note").value,updated_by:u.id})});notify("Misura salvata nel server CIGEA.","ok");await getMeasures()}catch(e){notify("Salvataggio non riuscito: "+e.message,"error")}finally{button.disabled=!allowed("edit_measurements")}};
+el("saveM").onclick=async()=>{if(!patient||patient.nameAmbiguous||!allowed("edit_measurements"))return;let values={},bad=false;el("entries").querySelectorAll("input").forEach(i=>{if(i.value.trim()){let n=Number(i.value);if(!Number.isFinite(n)||n<=0||n>250)bad=true;else values[i.dataset.pos]=n}});if(bad||!Object.keys(values).length)return notify("Controlla le circonferenze.","error");if(!confirm("Salvare le misure di "+el("limb").value+" "+el("side").value+" per "+patient.paziente+"?"))return;let button=el("saveM");button.disabled=true;try{let u=await currentAuth();await api("/rest/v1/limb_measurements",{method:"POST",headers:{"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({id:Date.now()*1000+Math.floor(Math.random()*1000),patient:patient.paziente,measure_date:el("dateM").value,limb:el("limb").value,side:el("side").value,step:parseInt(el("step").value,10),measurements:values,note:el("note").value,updated_by:u.id})});notify("Misura salvata nel server CIGEA.","ok");await getMeasures()}catch(e){notify("Salvataggio non riuscito: "+e.message,"error")}finally{button.disabled=!patient||patient.nameAmbiguous||!allowed("edit_measurements")}};
 function formatDateDisplay(value){const match=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value||""));return match?match[3]+"-"+match[2]+"-"+match[1]:value}
-async function getMeasures(){if(!patient)return;let root=el("historyM");root.textContent="Caricamento...";try{let a=await api("/rest/v1/limb_measurements?select=measure_date,limb,side,step,measurements,note&patient=eq."+encodeURIComponent(patient.paziente)+"&order=measure_date.desc&limit=30");root.replaceChildren();if(!a.length)root.textContent="Nessuna misurazione";a.forEach(m=>{let div=document.createElement("div");div.className="history";div.textContent=formatDateDisplay(m.measure_date)+" · "+m.limb+" "+m.side+" · "+Object.keys(m.measurements||{}).length+" punti · passo "+m.step+" cm";root.append(div)})}catch(e){root.textContent="Errore caricamento: "+e.message}}
+async function getMeasures(){if(!patient)return;let root=el("historyM");if(patient.nameAmbiguous){root.textContent="Identità omonima da verificare: misure non disponibili.";return;}root.textContent="Caricamento...";try{let a=await api("/rest/v1/limb_measurements?select=measure_date,limb,side,step,measurements,note&patient=eq."+encodeURIComponent(patient.paziente)+"&order=measure_date.desc&limit=30");root.replaceChildren();if(!a.length)root.textContent="Nessuna misurazione";a.forEach(m=>{let div=document.createElement("div");div.className="history";div.textContent=formatDateDisplay(m.measure_date)+" · "+m.limb+" "+m.side+" · "+Object.keys(m.measurements||{}).length+" punti · passo "+m.step+" cm";root.append(div)})}catch(e){root.textContent="Errore caricamento: "+e.message}}
 function showTab(isPhoto){el("photoTab").classList.toggle("hide",!isPhoto);el("measureTab").classList.toggle("hide",isPhoto);el("tabM").classList.toggle("inactive",isPhoto);el("tabF").classList.toggle("inactive",!isPhoto)}
 el("tabM").onclick=()=>showTab(false);el("tabF").onclick=()=>showTab(true);
 el("saveF").onclick=async()=>{if(!patient||!allowed("edit_photos"))return;let files=[...el("files").files];if(!files.length)return notify("Seleziona una foto.","error");if(!confirm("Caricare "+files.length+" fotografie per "+patient.paziente+"?"))return;let b=el("saveF");b.disabled=true;try{let u=await currentAuth();for(let file of files){if(!file.type.startsWith("image/")||file.size>15*1024*1024)throw Error("Formato non supportato o immagine oltre 15 MB.");let id=crypto.randomUUID(),ext=(file.name.split(".").pop()||"jpg").toLowerCase().replace(/[^a-z0-9]/g,"").slice(0,5),path="linfoterapia/"+patient.id+"/"+id+"."+ext;let r=await fetch(API+"/storage/v1/object/campisi-archive/"+path,{method:"POST",headers:secureHeaders({"Content-Type":file.type,"x-upsert":"false"}),body:file});if(!r.ok)throw Error("Caricamento file fallito: "+r.status);await api("/rest/v1/attachments",{method:"POST",headers:{"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({id,patient_id:patient.id,kind:"image",type:file.type,name:file.name,size:file.size,caption:el("caption").value,photo_date:el("dateF").value,storage_path:path,updated_by:u.id})})}el("files").value="";notify("Fotografie salvate nel server CIGEA.","ok")}catch(e){notify("Caricamento non riuscito: "+e.message,"error")}finally{b.disabled=!allowed("edit_photos")}};
