@@ -74,13 +74,14 @@ async function loadPatients(){
  const button=el("refreshPatients");
  if(button)button.disabled=true;
  try{
-  const selectedId=patient?.id,owner=profile;
+  const owner=profile;
   const [fresh,registry]=await Promise.all([readPatientDirectory("patients","id,paziente,nascita"),readPatientDirectory("campisi_patient_records","id,name")]);
-  if(!auth||!profile||profile!==owner)return;
+  if(!auth||!profile||profile!==owner||pendingSend||sending)return;
+  const selectedId=patient?.id;
   const grouped=cigeaPhotoIdentityGroups(fresh,registry),counts=new Map();
   const unique=fresh.filter(p=>!grouped.primaryById.has(String(p.id)));
   for(const p of unique){const n=cigeaIdentityName(p.paziente);counts.set(n,(counts.get(n)||0)+1);}
-  patients=unique.map(p=>({...p,nameAmbiguous:(counts.get(cigeaIdentityName(p.paziente))||0)>1})).sort((a,b)=>a.paziente.localeCompare(b.paziente,"it")||String(a.id).localeCompare(String(b.id)));
+  patients=unique.map(p=>({...p,searchName:normalizePatient(p.paziente),nameAmbiguous:(counts.get(cigeaIdentityName(p.paziente))||0)>1})).sort((a,b)=>a.paziente.localeCompare(b.paziente,"it")||String(a.id).localeCompare(String(b.id)));
   lastPatientSync=Date.now();
   if(selectedId){
    const canonical=grouped.primaryById.get(String(selectedId))||String(selectedId);
@@ -103,7 +104,7 @@ const normalizePatient=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f
 let searchMatches=[];
 function listPatients(){
  const q=normalizePatient(el("search").value);
- searchMatches=q?patients.filter(p=>normalizePatient(p.paziente).includes(q)):[];
+ searchMatches=q?patients.filter(p=>p.searchName.includes(q)):[];
  const sel=el("patients"),previous=patient?.id||sel.value;
  sel.replaceChildren(new Option("Seleziona...",""));
  (q?searchMatches:patients).forEach(p=>sel.add(new Option(directoryPatientLabel(p),p.id)));
@@ -156,13 +157,15 @@ function buildSend(){
 }
 async function sendRow(table,row,verify){
  const read=()=>api("/rest/v1/"+table+"?id=eq."+encodeURIComponent(row.id)+"&select=*&limit=1");
+ const confirmed=rows=>Array.isArray(rows)&&rows.length===1&&String(rows[0].id)===String(row.id)&&verify(rows[0],row);
  let found=await read();
  if(!found.length){
-  try{await api("/rest/v1/"+table,{method:"POST",headers:{"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify(row)})}
-  catch(e){found=await read();if(!found.length)throw e}
-  found=await read();
+  try{
+   found=await api("/rest/v1/"+table,{method:"POST",headers:{"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify(row)});
+   if(!confirmed(found))found=await read();
+  }catch(e){found=await read();if(!found.length)throw e}
  }
- if(found.length!==1||!verify(found[0],row))throw Error("Salvataggio non confermato oppure ID in conflitto: riprova senza modificare i dati.");
+ if(!confirmed(found))throw Error("Salvataggio non confermato oppure ID in conflitto: riprova senza modificare i dati.");
 }
 function sameMeasurement(saved,row){return saved.patient===row.patient&&saved.measure_date===row.measure_date&&saved.limb===row.limb&&saved.side===row.side&&Number(saved.step)===row.step&&saved.note===row.note&&Object.keys(saved.measurements||{}).length===Object.keys(row.measurements).length&&Object.keys(row.measurements).every(k=>Number(saved.measurements[k])===row.measurements[k])}
 async function sendPhoto(item){
@@ -212,14 +215,28 @@ async function sendAll(){
   pendingSend=null;sending=false;resetAfterSend();
   const m=complete.items.filter(x=>x.kind==="misure").length,f=complete.items.filter(x=>x.kind==="foto").length;
   const result="INVIO COMPLETATO: "+m+" schede misure e "+f+" fotografie salvate e verificate in CIGEA.";
-  try{await loadPatients();notify(result,"ok")}catch(e){notify(result+" Anagrafica da aggiornare: "+e.message,"ok")}
+  notify(result,"ok");
+  try{await loadPatients()}catch(e){if(auth&&profile&&!pendingSend&&!sending&&!patient)notify(result+" Anagrafica da aggiornare: "+e.message,"ok")}
  }catch(e){notify((pendingSend?"Invio non ancora completato. I dati restano nella pagina; premi RIPROVA INVIO. ":"")+e.message,"error")}
  finally{sending=false;syncSaveButtons()}
 }
 window.addEventListener("beforeunload",e=>{if(pendingSend){e.preventDefault();e.returnValue=""}});
 el("sendAll").onclick=sendAll;
 function formatDateDisplay(value){const match=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value||""));return match?match[3]+"-"+match[2]+"-"+match[1]:value}
-async function getMeasures(){if(!patient)return;let root=el("historyM");if(patient.nameAmbiguous){root.textContent="Identità omonima da verificare: misure non disponibili.";return;}root.textContent="Caricamento...";try{let a=await api("/rest/v1/limb_measurements?select=measure_date,limb,side,step,measurements,note&patient=eq."+encodeURIComponent(patient.paziente)+"&order=measure_date.desc&limit=30");root.replaceChildren();if(!a.length)root.textContent="Nessuna misurazione";a.forEach(m=>{let div=document.createElement("div");div.className="history";div.textContent=formatDateDisplay(m.measure_date)+" · "+m.limb+" "+m.side+" · "+Object.keys(m.measurements||{}).length+" punti · passo "+m.step+" cm";root.append(div)})}catch(e){root.textContent="Errore caricamento: "+e.message}}
+let measureRequest=0;
+async function getMeasures(){
+ if(!patient)return;
+ const target=patient,owner=profile,request=++measureRequest,root=el("historyM");
+ const current=()=>!!auth&&profile===owner&&patient?.id===target.id&&patient?.paziente===target.paziente&&!patient.nameAmbiguous&&request===measureRequest;
+ if(target.nameAmbiguous){root.textContent="Identità omonima da verificare: misure non disponibili.";return;}
+ root.textContent="Caricamento...";
+ try{
+  const a=await api("/rest/v1/limb_measurements?select=measure_date,limb,side,step,measurements&patient=eq."+encodeURIComponent(target.paziente)+"&order=measure_date.desc&limit=30");
+  if(!current())return;
+  root.replaceChildren();if(!a.length)root.textContent="Nessuna misurazione";
+  a.forEach(m=>{let div=document.createElement("div");div.className="history";div.textContent=formatDateDisplay(m.measure_date)+" · "+m.limb+" "+m.side+" · "+Object.keys(m.measurements||{}).length+" punti · passo "+m.step+" cm";root.append(div)});
+ }catch(e){if(current())root.textContent="Errore caricamento: "+e.message}
+}
 function showTab(isPhoto){el("photoTab").classList.toggle("hide",!isPhoto);el("measureTab").classList.toggle("hide",isPhoto);el("tabM").classList.toggle("inactive",isPhoto);el("tabF").classList.toggle("inactive",!isPhoto)}
 el("tabM").onclick=()=>showTab(false);el("tabF").onclick=()=>showTab(true);
 // L’invio delle fotografie e delle misure è gestito dal pulsante unico INVIA.
