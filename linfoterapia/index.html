@@ -1,4 +1,4 @@
-<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#133f58"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CIGEA Linfoterapia"><link rel="manifest" href="manifest.webmanifest"><title>CIGEA Linfoterapia — Photo e Misure</title><style>:root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color:#183b4c;background:#f2f6f7}*{box-sizing:border-box}body{margin:0}header{background:#12465a;color:#fff;padding:calc(16px + env(safe-area-inset-top)) 16px 16px}header b{font-size:21px}header small{display:block;color:#c5dfe5;margin-top:3px}main{margin:auto;max-width:1050px;padding:16px 14px 65px}section{background:#fff;border:1px solid #d5e3e7;border-radius:15px;padding:17px;margin-bottom:14px}h2{font-size:19px;margin:0 0 13px}p{line-height:1.45}label{font-size:14px;font-weight:650;display:block;margin:12px 0 5px}input,select,textarea,button{font:inherit;min-height:45px;border-radius:9px}input,select,textarea{width:100%;border:1px solid #b7ccd0;background:#fff;padding:10px;color:#173949}button{border:0;padding:10px 16px;background:#0a7280;color:white;font-weight:650;cursor:pointer}button:disabled{opacity:.45}button.alt{background:#e7f1f3;color:#164356}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}.row>div{flex:1;min-width:145px}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.grid label{margin:0}.grid input{min-width:0}.muted{font-size:13px;color:#56727e}.hide{display:none!important}.notice{background:#e7f4f6;padding:12px;border-radius:10px;margin-bottom:13px}.error{background:#feeceb;color:#962626}.ok{background:#e6f5ee;color:#175b3f}.actions{display:flex;gap:10px;flex-wrap:wrap}.history{border-bottom:1px solid #d9e7e9;padding:11px 0}.tab{display:flex;gap:9px;margin-bottom:14px}.tab button{flex:1}.tab .inactive{background:#e4eef1;color:#23536b}.sub{font-size:12px;color:#69838a}#signin{max-width:460px;margin:35px auto}@media(min-width:750px){.grid{grid-template-columns:repeat(5,minmax(0,1fr))}}#sendBar{position:sticky;bottom:0;z-index:5;background:#fff;border:2px solid #08796d;border-radius:14px;padding:12px;box-shadow:0 -4px 20px #183b4c25;margin:14px 0 0}#sendAll{width:100%;background:#08796d;color:white;min-height:62px;font-size:23px;font-weight:800;letter-spacing:1px}#sendAll:disabled{opacity:.55}#sendSummary{text-align:center;font-size:13px;margin:7px 0 0;color:#315563}#sendBar .sub{text-align:center;margin:7px 0 0}</style></head><body><header><b>CIGEA Linfoterapia</b><small>Photo e Misure · CIGEA Svizzera · Zurigo</small></header><main><div id="msg" class="notice hide" role="status"></div><section id="signin"><h2>Accesso riservato CIGEA</h2><p class="muted">Usa il nome utente personale e la password del gestionale.</p><form id="loginForm"><label>Nome utente</label><input id="username" autocomplete="username" autocapitalize="none" spellcheck="false" required><label>Password</label><input id="password" type="password" autocomplete="current-password" required><p><button style="width:100%">Accedi</button></p></form></section><section id="passwordChange" class="hide" style="max-width:480px;margin:28px auto"><h2>Cambia password iniziale</h2><p class="muted">Per proteggere i dati clinici, scegli una nuova password personale. La modifica verrà salvata direttamente su CIGEA Svizzera.</p><form id="passwordChangeForm"><label>Password attuale</label><input id="currentPwd" type="password" autocomplete="current-password" required><label>Nuova password (almeno 10 caratteri)</label><input id="newPwd" type="password" autocomplete="new-password" minlength="10" required><label>Conferma nuova password</label><input id="confirmPwd" type="password" autocomplete="new-password" minlength="10" required><p><button type="submit">Salva nuova password</button></p></form><button id="cancelPassword" class="alt">Annulla e torna all’accesso</button></section><div id="private" class="hide"><section><div class="row"><div><h2>Archivio pazienti</h2><div id="who" class="muted"></div></div><button class="alt" id="refreshPatients" type="button">↻ Aggiorna pazienti</button><button class="alt" id="logout">Esci</button></div><label>Cerca paziente</label><input id="search" type="search" placeholder="Digita nome o cognome..." autocomplete="off" enterkeyhint="search"><p id="searchStatus" class="muted" aria-live="polite">Digita per cercare oppure usa la tendina.</p><div id="searchResults" class="hide" style="max-height:280px;overflow:auto;border:1px solid #d5e3e7;border-radius:10px;margin:9px 0"></div><label>Seleziona paziente dalla tendina</label><select id="patients"><option value="">Seleziona...</option></select><p id="patientLabel" class="muted"></p><p id="savePermissionStatus" class="muted" role="status"></p></section><div id="patientArea" class="hide"><div class="tab"><button id="tabM">Misurazioni</button><button id="tabF" class="inactive">Fotografie</button></div><div id="measureTab"><section><h2>Misura di un arto</h2><div class="row"><div><label>Arto</label><select id="limb"><option>Arto inferiore</option><option>Arto superiore</option></select></div><div><label>Lato</label><select id="side"><option>Destro</option><option>Sinistro</option></select></div><div><label>Data</label><input id="dateM" type="date"></div></div><div class="row"><div><label>Intervallo (cm)</label><input id="step" type="number" min="1" max="20" value="4"></div><div><label>Ultima posizione (cm)</label><input id="max" type="number" min="4" max="120" value="56"></div></div><p class="muted">Circonferenze in cm. I campi vuoti non sono salvati come zero. Salvataggio separato per ogni arto.</p><div id="entries" class="grid"></div><label>Note</label><textarea id="note" rows="2"></textarea><p class="muted">Compila questo arto, poi premi INVIA. Puoi aggiungere anche fotografie prima dell’invio.</p></section><section><h2>Ultime misure</h2><div id="historyM"></div></section></div><div id="photoTab" class="hide"><section><h2>Fotografie cliniche</h2><label>Scatta o seleziona fotografie</label><input id="files" type="file" accept="image/*" multiple><label>Data</label><input id="dateF" type="date"><label>Descrizione</label><textarea id="caption" rows="2"></textarea><p class="muted">Caricamento allo storage privato CIGEA. Nessuna cache clinica offline.</p><p class="muted">Seleziona le fotografie, poi premi INVIA. Puoi includere anche le misure.</p></section></div><div id="sendBar"><button id="sendAll" type="button" disabled>INVIA</button><p id="sendSummary" aria-live="polite">Foto e/o misure del paziente selezionato.</p><p class="sub">Al termine si aggiorna l’anagrafica e si torna alla ricerca paziente.</p></div></div></div><p class="sub" style="text-align:center">Accesso riservato. Unico archivio pazienti CIGEA per PC, Android e Apple.</p></main><script>
+<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#133f58"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CIGEA Linfoterapia"><link rel="manifest" href="manifest.webmanifest"><title>CIGEA Linfoterapia — Photo e Misure</title><style>:root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color:#183b4c;background:#f2f6f7}*{box-sizing:border-box}body{margin:0}header{background:#12465a;color:#fff;padding:calc(16px + env(safe-area-inset-top)) 16px 16px}header b{font-size:21px}header small{display:block;color:#c5dfe5;margin-top:3px}main{margin:auto;max-width:1050px;padding:16px 14px 65px}section{background:#fff;border:1px solid #d5e3e7;border-radius:15px;padding:17px;margin-bottom:14px}h2{font-size:19px;margin:0 0 13px}p{line-height:1.45}label{font-size:14px;font-weight:650;display:block;margin:12px 0 5px}input,select,textarea,button{font:inherit;min-height:45px;border-radius:9px}input,select,textarea{width:100%;border:1px solid #b7ccd0;background:#fff;padding:10px;color:#173949}button{border:0;padding:10px 16px;background:#0a7280;color:white;font-weight:650;cursor:pointer}button:disabled{opacity:.45}button.alt{background:#e7f1f3;color:#164356}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}.row>div{flex:1;min-width:145px}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.grid label{margin:0}.grid input{min-width:0}.muted{font-size:13px;color:#56727e}.hide{display:none!important}.notice{background:#e7f4f6;padding:12px;border-radius:10px;margin-bottom:13px}.error{background:#feeceb;color:#962626}.ok{background:#e6f5ee;color:#175b3f}.actions{display:flex;gap:10px;flex-wrap:wrap}.history{border-bottom:1px solid #d9e7e9;padding:11px 0}.tab{display:flex;gap:9px;margin-bottom:14px}.tab button{flex:1}.tab .inactive{background:#e4eef1;color:#23536b}.sub{font-size:12px;color:#69838a}#signin{max-width:460px;margin:35px auto}@media(min-width:750px){.grid{grid-template-columns:repeat(5,minmax(0,1fr))}}#sendBar{position:sticky;bottom:0;z-index:5;background:#fff;border:2px solid #08796d;border-radius:14px;padding:12px;box-shadow:0 -4px 20px #183b4c25;margin:14px 0 0}#sendAll{width:100%;background:#08796d;color:white;min-height:62px;font-size:23px;font-weight:800;letter-spacing:1px}#sendAll:disabled{opacity:.55}#sendSummary{text-align:center;font-size:13px;margin:7px 0 0;color:#315563}#sendBar .sub{text-align:center;margin:7px 0 0}</style></head><body><header><b>CIGEA Linfoterapia</b><small>Photo e Misure · CIGEA Svizzera · Zurigo</small></header><main><div id="msg" class="notice hide" role="status"></div><section id="signin"><h2>Accesso riservato CIGEA</h2><p class="muted">Usa il nome utente personale e la password del gestionale.</p><form id="loginForm"><label>Nome utente</label><input id="username" autocomplete="username" autocapitalize="none" spellcheck="false" required><label>Password</label><input id="password" type="password" autocomplete="current-password" required><p><button style="width:100%">Accedi</button></p></form></section><section id="passwordChange" class="hide" style="max-width:480px;margin:28px auto"><h2>Cambia password iniziale</h2><p class="muted">Per proteggere i dati clinici, scegli una nuova password personale. La modifica verrà salvata direttamente su CIGEA Svizzera.</p><form id="passwordChangeForm"><label>Password attuale</label><input id="currentPwd" type="password" autocomplete="current-password" required><label>Nuova password (almeno 10 caratteri)</label><input id="newPwd" type="password" autocomplete="new-password" minlength="10" required><label>Conferma nuova password</label><input id="confirmPwd" type="password" autocomplete="new-password" minlength="10" required><p><button type="submit">Salva nuova password</button></p></form><button id="cancelPassword" class="alt">Annulla e torna all’accesso</button></section><div id="private" class="hide"><section><div class="row"><div><h2>Archivio pazienti</h2><div id="who" class="muted"></div></div><button class="alt" id="refreshPatients" type="button">↻ Aggiorna pazienti</button><button class="alt" id="logout">Esci</button></div><label>Cerca paziente</label><input id="search" type="search" placeholder="Digita nome o cognome..." autocomplete="off" enterkeyhint="search"><p id="searchStatus" class="muted" aria-live="polite">Digita per cercare oppure usa la tendina.</p><div id="searchResults" class="hide" style="max-height:280px;overflow:auto;border:1px solid #d5e3e7;border-radius:10px;margin:9px 0"></div><label>Seleziona paziente dalla tendina</label><select id="patients"><option value="">Seleziona...</option></select><p id="patientLabel" class="muted"></p><p id="savePermissionStatus" class="muted" role="status"></p></section><div id="patientArea" class="hide"><div class="tab"><button id="tabM">Misurazioni</button><button id="tabF" class="inactive">Fotografie</button></div><div id="measureTab"><section><h2>Misura di un arto</h2><div class="row"><div><label>Arto</label><select id="limb"><option>Arto inferiore</option><option>Arto superiore</option></select></div><div><label>Lato</label><select id="side"><option>Destro</option><option>Sinistro</option></select></div><div><label>Data</label><input id="dateM" type="date"></div></div><div class="row"><div><label>Intervallo (cm)</label><input id="step" type="number" min="1" max="20" value="4"></div><div><label>Ultima posizione (cm)</label><input id="max" type="number" min="4" max="120" value="56"></div></div><p class="muted">Circonferenze in cm. Completa tutti i punti visualizzati prima di salvare o inviare. Ogni arto ha una scheda distinta.</p><div id="entries" class="grid"></div><label>Note</label><textarea id="note" rows="2"></textarea><button id="saveArmBtn" type="button" class="alt">Salva</button><button id="removeArmBtn" type="button" class="alt">Elimina bozza arto</button><p id="draftStatus" class="muted" aria-live="polite"></p><p class="muted">Salva e passa a un altro arto, oppure premi INVIA. Le schede complete restano nella pagina; non chiuderla prima della conferma di ricezione.</p></section><section><h2>Ultime misure</h2><div id="historyM"></div></section></div><div id="photoTab" class="hide"><section><h2>Fotografie cliniche</h2><label>Scatta o seleziona fotografie</label><input id="files" type="file" accept="image/*" multiple><label>Data</label><input id="dateF" type="date"><label>Descrizione</label><textarea id="caption" rows="2"></textarea><p class="muted">Caricamento allo storage privato CIGEA. Nessuna cache clinica offline.</p><p class="muted">Seleziona le fotografie, poi premi INVIA. Puoi includere anche le misure.</p></section></div><div id="sendBar"><button id="sendAll" type="button" disabled>INVIA</button><p id="sendSummary" aria-live="polite">Foto e/o misure del paziente selezionato.</p><button id="discardDraftBtn" type="button" class="alt">Annulla bozza della visita</button><p class="sub">Al termine si aggiorna l’anagrafica e si torna alla ricerca paziente. Versione online 07.12.2026 – salvataggio multiarto.</p></div></div></div><p class="sub" style="text-align:center">Accesso riservato. Unico archivio pazienti CIGEA per PC, Android e Apple.</p></main><script>
 "use strict";
 const API="https://osgccnpfpxstcyrynxxs.supabase.co",KEY="sb_publishable_itPhFbg1sO95tMjTT770kA_rhaGlJY4";
 const el=id=>document.getElementById(id);let auth=null,profile=null,patient=null,patients=[],pendingSend=null,sending=false;
@@ -12,7 +12,12 @@ function syncSaveButtons(){
  el("sendAll").textContent=sending?"INVIO IN CORSO…":pendingSend?"RIPROVA INVIO":"INVIA";
  for(const id of ["search","patients","refreshPatients","logout","tabM","tabF"]){el(id).disabled=sending||!!pendingSend}
  for(const id of ["measureTab","photoTab","searchResults"]){el(id).inert=sending||!!pendingSend}
- el("sendSummary").textContent=pendingSend?"Invio da completare: "+pendingSend.items.filter(x=>!x.done).length+" elementi in attesa.":"Foto e/o misure del paziente selezionato.";
+ el("sendSummary").textContent=pendingSend?"Invio da completare: "+pendingSend.items.filter(x=>!x.done).length+" elementi in attesa.":savedArms.size+" schede in bozza · "+el("files").files.length+" fotografie. Le misure correnti saranno verificate prima dell’invio.";
+ el("saveArmBtn").disabled=sending||!!pendingSend||!measure;
+ el("removeArmBtn").disabled=sending||!!pendingSend||!selected||!hasCurrentWork();
+ el("discardDraftBtn").disabled=sending||!!pendingSend||!hasWork();
+ el("draftStatus").textContent=savedArms.size+" schede salvate nella pagina. Nessun salvataggio sul server fino a INVIA.";
+ if(!sending&&!pendingSend)el("refreshPatients").disabled=patientSyncBusy||hasWork();
  const st=el("savePermissionStatus");
  if(st)st.textContent=!selected?"Seleziona un paziente per abilitare il salvataggio.":patient.nameAmbiguous?"Nome omonimo non univoco: storico e salvataggio misure sospesi fino alla verifica anagrafica.":measure&&photo?"Misure e fotografie abilitate.":measure?"Misure abilitate; fotografie non autorizzate.":photo?"Fotografie abilitate; misure non autorizzate.":"Salvataggio non autorizzato per questo account.";
 }
@@ -25,7 +30,7 @@ async function checkUser(){let r=await api("/rest/v1/app_users?select=auth_user_
 async function currentAuth(){let r=await api("/auth/v1/user");return r}
 el("cancelPassword").onclick=()=>{setPublic();notify("Accedi con le credenziali CIGEA.","ok")};
 el("passwordChangeForm").onsubmit=async ev=>{ev.preventDefault();const p=el("currentPwd").value,n=el("newPwd").value,c=el("confirmPwd").value;if(n!==c)return notify("Le due nuove password non coincidono.","error");if(n.length<10||n===p)return notify("Scegli una password nuova e diversa, con almeno 10 caratteri.","error");const btn=el("passwordChangeForm").querySelector("button");btn.disabled=true;try{let r=await fetch(API+"/functions/v1/change-app-password",{method:"POST",headers:secureHeaders({"Content-Type":"application/json"}),body:JSON.stringify({current_password:p,new_password:n}),cache:"no-store"});let x=await r.json();if(!r.ok||!x.ok)throw Error(x.error||"Cambio password non riuscito.");setPublic();notify("Password aggiornata. Accedi ora con la nuova password personale CIGEA.","ok")}catch(e){notify(e.message,"error")}finally{btn.disabled=false}};
-el("logout").onclick=async()=>{try{await api("/auth/v1/logout",{method:"POST"})}catch(_){}setPublic();notify("Sessione terminata.","ok")};
+el("logout").onclick=async()=>{if(hasWork()||pendingSend||sending)return notify("Completa l’invio o annulla esplicitamente la bozza prima di uscire.","error");try{await api("/auth/v1/logout",{method:"POST"})}catch(_){}setPublic();notify("Sessione terminata.","ok")};
 
 function cigeaIdentityName(value){return String(value??'').normalize('NFC').trim().replace(/\s+/g,' ').toLocaleLowerCase('it');}
 function cigeaIdentityBirth(value){
@@ -69,14 +74,14 @@ function directoryPatientLabel(p){return p.nameAmbiguous?p.paziente+" · "+(p.na
 
 let lastPatientSync=0,patientSyncBusy=false;
 async function loadPatients(){
- if(patientSyncBusy||pendingSend||sending)return;
+ if(patientSyncBusy||pendingSend||sending||hasWork())return;
  patientSyncBusy=true;
  const button=el("refreshPatients");
  if(button)button.disabled=true;
  try{
   const owner=profile;
   const [fresh,registry]=await Promise.all([readPatientDirectory("patients","id,paziente,nascita"),readPatientDirectory("campisi_patient_records","id,name")]);
-  if(!auth||!profile||profile!==owner||pendingSend||sending)return;
+  if(!auth||!profile||profile!==owner||pendingSend||sending||hasWork())return;
   const selectedId=patient?.id;
   const grouped=cigeaPhotoIdentityGroups(fresh,registry),counts=new Map();
   const unique=fresh.filter(p=>!grouped.primaryById.has(String(p.id)));
@@ -93,10 +98,10 @@ async function loadPatients(){
   el("searchStatus").textContent="Anagrafica aggiornata: "+patients.length+" pazienti disponibili.";
  }finally{
   patientSyncBusy=false;
-  if(button)button.disabled=false;
+  if(button)button.disabled=hasWork()||!!pendingSend||sending;
  }
 }
-el("refreshPatients").onclick=async()=>{try{await loadPatients();notify("Anagrafica CIGEA aggiornata.","ok")}catch(e){notify("Impossibile aggiornare i pazienti: "+e.message,"error")}};
+el("refreshPatients").onclick=async()=>{if(hasWork())return notify("Completa l’invio prima di aggiornare l’anagrafica.","error");try{await loadPatients();notify("Anagrafica CIGEA aggiornata.","ok")}catch(e){notify("Impossibile aggiornare i pazienti: "+e.message,"error")}};
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&auth&&profile&&Date.now()-lastPatientSync>15000){loadPatients().catch(e=>notify("Aggiornamento anagrafica non riuscito: "+e.message,"error"))}});
 window.addEventListener("focus",()=>{if(auth&&profile&&Date.now()-lastPatientSync>30000){loadPatients().catch(()=>{})}});
 
@@ -115,6 +120,8 @@ function listPatients(){
 }
 async function selectPatient(id){
  if(pendingSend||sending)return;
+ if(String(id)!==String(patient?.id||"")&&hasWork()){el("patients").value=patient?.id||"";return notify("Sono presenti dati non inviati. Completa l’invio o annulla la bozza prima di cambiare paziente.","error");}
+ if(String(id)!==String(patient?.id||"")){resetMeasurements();el("files").value="";el("caption").value="";}
  patient=patients.find(p=>p.id===id)||null;
  el("patients").value=patient?.id||"";
  el("patientArea").classList.toggle("hide",!patient);
@@ -126,25 +133,91 @@ el("search").addEventListener("input",listPatients);
 el("search").addEventListener("search",listPatients);
 el("search").addEventListener("keydown",e=>{if(e.key==="Enter"&&searchMatches.length){e.preventDefault();selectPatient(searchMatches[0].id);el("search").blur()}});
 el("patients").onchange=()=>selectPatient(el("patients").value);
-function inputs(){let prior={};el("entries").querySelectorAll("input").forEach(i=>prior[i.dataset.pos]=i.value);let step=Math.max(1,Math.min(20,parseInt(el("step").value,10)||4));let max=Math.max(step,Math.min(120,parseInt(el("max").value,10)||56));el("entries").replaceChildren();for(let n=0;n<=max;n+=step){let lab=document.createElement("label"),span=document.createElement("span"),inp=document.createElement("input");span.textContent=n+" cm";span.className="muted";inp.type="number";inp.min="0";inp.max="250";inp.step="0.1";inp.inputMode="decimal";inp.dataset.pos=n;inp.value=prior[n]||"";lab.append(span,inp);el("entries").append(lab)}}el("step").onchange=inputs;el("max").onchange=inputs;inputs();
-function measurementDraft(){
- const values={};let bad=false,entered=false;
- el("entries").querySelectorAll("input").forEach(i=>{if(i.value.trim()){entered=true;let n=Number(i.value);if(!Number.isFinite(n)||n<=0||n>250)bad=true;else values[i.dataset.pos]=n}});
- if(bad)throw Error("Controlla le circonferenze.");
- if(!entered){if(el("note").value.trim())throw Error("Inserisci le circonferenze prima di inviare le note delle misure.");return null}
- if(patient.nameAmbiguous||!allowed("edit_measurements"))throw Error("Misure non autorizzate o paziente omonimo.");
- if(!el("dateM").value)throw Error("Seleziona la data delle misure.");
- const step=parseInt(el("step").value,10);
- if(!Number.isInteger(step)||step<1||step>20)throw Error("Controlla l’intervallo delle misure.");
- return {patient:patient.paziente,measure_date:el("dateM").value,limb:el("limb").value,side:el("side").value,step,measurements:values,note:el("note").value.trim()};
+// Le bozze cliniche rimangono soltanto nella memoria della pagina autenticata.
+const savedArms=new Map();
+const contextFromForm=()=>({limb:el("limb").value,side:el("side").value,date:el("dateM").value});
+const contextKey=c=>JSON.stringify([c.limb,c.side,c.date]);
+let activeContext=contextFromForm(),layout={step:4,max:56};
+const entryFields=()=>Array.from(el("entries").querySelectorAll("input"));
+function rawEntries(){return Object.fromEntries(entryFields().map(i=>[i.dataset.pos,i.value]));}
+function hasTypedValues(){return entryFields().some(i=>i.value.trim()||i.validity?.badInput)||!!el("note").value.trim();}
+function hasCurrentWork(){return hasTypedValues()||savedArms.has(contextKey(activeContext));}
+function hasWork(){return !!(savedArms.size||hasTypedValues()||el("files").files.length||el("caption").value.trim());}
+function setContext(c){el("limb").value=c.limb;el("side").value=c.side;el("dateM").value=c.date;}
+function renderEntries(values={}){
+ el("step").value=String(layout.step);el("max").value=String(layout.max);
+ el("entries").replaceChildren();
+ for(let n=0;n<=layout.max;n+=layout.step){
+  const lab=document.createElement("label"),span=document.createElement("span"),inp=document.createElement("input");
+  span.textContent=n+" cm";span.className="muted";inp.type="number";inp.min="0";inp.max="250";inp.step="0.1";inp.inputMode="decimal";inp.dataset.pos=String(n);
+  inp.value=String(values[n]??"");lab.append(span,inp);el("entries").append(lab);
+ }
 }
+function loadContext(c){
+ activeContext=c;setContext(c);
+ const saved=savedArms.get(contextKey(c));
+ layout=saved?{...saved.layout}:{step:4,max:56};
+ renderEntries(saved?.row.measurements||{});el("note").value=saved?.row.note||"";
+}
+function resetMeasurements(){savedArms.clear();loadContext(contextFromForm());}
+function changeLayout(){
+ if(sending||pendingSend)return;
+ const step=Number(el("step").value),max=Number(el("max").value);
+ const restore=()=>{el("step").value=String(layout.step);el("max").value=String(layout.max);};
+ if(!Number.isInteger(step)||step<1||step>20||!Number.isInteger(max)||max<step||max>120){restore();return notify("Controlla intervallo e ultima posizione (1–120 cm).","error");}
+ const previous=rawEntries();
+ if(entryFields().some(i=>i.validity?.badInput)||Object.entries(previous).some(([k,v])=>v.trim()&&(Number(k)>max||Number(k)%step!==0))){restore();return notify("La modifica eliminerebbe circonferenze già inserite. Nessun valore è stato cancellato.","error");}
+ layout={step,max};renderEntries(previous);syncSaveButtons();
+}
+function measurementDraft(){
+ const values={},missing=[],invalid=[];
+ for(const i of entryFields()){
+  const v=i.value.trim(),n=Number(v);
+  if(i.validity?.badInput||(v&&(!Number.isFinite(n)||n<=0||n>250)))invalid.push(i.dataset.pos);
+  else if(!v)missing.push(i.dataset.pos);
+  else values[i.dataset.pos]=n;
+ }
+ const entered=Object.keys(values).length>0||invalid.length>0||!!el("note").value.trim();
+ if(!entered){if(savedArms.has(contextKey(activeContext)))throw Error("Scheda già salvata: reinserisci i valori oppure usa Elimina bozza arto.");return null;}
+ if(!patient||patient.nameAmbiguous||!allowed("edit_measurements"))throw Error("Misure non autorizzate o paziente omonimo.");
+ if(!activeContext.date)throw Error("Seleziona la data delle misure.");
+ if(invalid.length)throw Error("Circonferenze non valide: "+invalid.join(", ")+" cm.");
+ if(missing.length)throw Error("Misure incomplete. Mancano i punti: "+missing.join(", ")+" cm.");
+ if(!entryFields().length)throw Error("Nessun punto di misura disponibile.");
+ return {patient:patient.paziente,measure_date:activeContext.date,limb:activeContext.limb,side:activeContext.side,step:layout.step,measurements:values,note:el("note").value.trim()};
+}
+function saveCurrentArm(){
+ const row=measurementDraft();
+ if(row)savedArms.set(contextKey(activeContext),{row,layout:{...layout}});
+ syncSaveButtons();
+ return !!row;
+}
+function switchArm(){
+ if(sending||pendingSend){setContext(activeContext);return;}
+ const next=contextFromForm();
+ if(contextKey(next)===contextKey(activeContext))return;
+ try{saveCurrentArm();loadContext(next);syncSaveButtons();}
+ catch(e){setContext(activeContext);notify(e.message,"error");}
+}
+for(const id of ["limb","side","dateM"])el(id).onchange=switchArm;
+el("step").onchange=changeLayout;el("max").onchange=changeLayout;
+el("entries").addEventListener("input",syncSaveButtons);
+for(const id of ["note","caption","files"])el(id).addEventListener(id==="files"?"change":"input",syncSaveButtons);
+el("saveArmBtn").onclick=()=>{if(sending||pendingSend)return;try{if(saveCurrentArm())notify("Scheda salvata nella pagina. Puoi passare a un altro arto o premere INVIA.","ok");else notify("Inserisci le circonferenze prima di salvare.","error");}catch(e){notify(e.message,"error");}};
+el("removeArmBtn").onclick=()=>{if(sending||pendingSend||!hasCurrentWork())return;if(!confirm("Eliminare soltanto la bozza dell’arto visualizzato? Le altre schede restano salvate."))return;savedArms.delete(contextKey(activeContext));loadContext(activeContext);syncSaveButtons();notify("Bozza arto eliminata.","ok");};
+el("discardDraftBtn").onclick=()=>{if(sending||pendingSend||!hasWork())return;if(!confirm("Annullare tutte le misure e le fotografie non ancora inviate di questa visita?"))return;resetAfterSend();notify("Bozza della visita annullata.","ok");};
+renderEntries();
 function buildSend(){
- const measurement=measurementDraft(),files=[...el("files").files],visit=crypto.randomUUID(),items=[];
+ saveCurrentArm();
+ const measurements=[...savedArms.values()].map(s=>({...s.row,measurements:{...s.row.measurements}})),files=[...el("files").files],visit=crypto.randomUUID(),items=[];
+ if(measurements.some(m=>m.patient!==patient.paziente)||measurements.length&&(patient.nameAmbiguous||!allowed("edit_measurements")))throw Error("Verifica identità e autorizzazione delle misure prima di inviare.");
+ if(el("caption").value.trim()&&!files.length)throw Error("Seleziona le fotografie prima di inviare la loro descrizione.");
  if(files.length&&!allowed("edit_photos"))throw Error("Fotografie non autorizzate.");
  if(files.length&&!el("dateF").value)throw Error("Seleziona la data delle fotografie.");
  for(const file of files)if(!file.type.startsWith("image/")||!file.size||file.size>15*1024*1024)throw Error("Formato non supportato o immagine oltre 15 MB.");
- if(measurement){
-  measurement.id=Date.now()*1000+Math.floor(Math.random()*1000);
+ const baseId=Date.now()*1000+Math.floor(Math.random()*1000);
+ for(const [index,measurement] of measurements.entries()){
+  measurement.id=baseId+index;
   measurement.note=[measurement.note,"CIGEA Misure App",visit].filter(Boolean).join(" · ");
   items.push({kind:"misure",row:measurement,done:false});
  }
@@ -190,9 +263,8 @@ async function sendPhoto(item){
 function resetAfterSend(){
  patient=null;
  el("search").value="";el("patients").value="";el("patientLabel").textContent="";el("patientArea").classList.add("hide");
- el("entries").querySelectorAll("input").forEach(i=>i.value="");
- el("note").value="";el("files").value="";el("caption").value="";el("historyM").replaceChildren();
- el("dateM").value=date();el("dateF").value=date();showTab(false);listPatients();syncSaveButtons();
+ el("files").value="";el("caption").value="";el("historyM").replaceChildren();
+ el("dateM").value=date();el("dateF").value=date();resetMeasurements();showTab(false);listPatients();syncSaveButtons();
 }
 async function sendAll(){
  if(sending||!patient)return;
@@ -220,7 +292,7 @@ async function sendAll(){
  }catch(e){notify((pendingSend?"Invio non ancora completato. I dati restano nella pagina; premi RIPROVA INVIO. ":"")+e.message,"error")}
  finally{sending=false;syncSaveButtons()}
 }
-window.addEventListener("beforeunload",e=>{if(pendingSend){e.preventDefault();e.returnValue=""}});
+window.addEventListener("beforeunload",e=>{if(pendingSend||sending||hasWork()){e.preventDefault();e.returnValue=""}});
 el("sendAll").onclick=sendAll;
 function formatDateDisplay(value){const match=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value||""));return match?match[3]+"-"+match[2]+"-"+match[1]:value}
 let measureRequest=0;
