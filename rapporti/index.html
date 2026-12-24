@@ -57,6 +57,33 @@ async function verify(s){
  if(u.permissions?.view_all!==true||(u.permissions?.manage_users!==true&&u.permissions?.edit_reports!==true))throw Error('Il tuo account non dispone del permesso di accesso ai rapporti. Contatta l’amministratore.');
  return {...s,user:{id:u.auth_user_id,username:u.username,display_name:u.display_name,profile:u.profile,permissions:u.permissions,must_change_password:u.must_change_password!==false}};
 }
+// Restore patient-card links only inside the known pending-reports renderer.
+// A changed or already-patched protected runtime is left byte-for-byte intact.
+function withDnamedPatientLinks(html){
+ if(typeof html!=='string')return html;
+ try{
+  const matches=[...html.matchAll(/(<script\b[^>]*\sid\s*=\s*(["'])rapporti-pendenze-personali\2[^>]*>)([\s\S]*?)(<\/script\s*>)/g)];
+  if(matches.length!==1)return html;
+  const match=matches[0],body=match[3];
+  if(body.includes('data-cigea-dnamed-patient-link'))return html;
+  const original="[r.patient,r.id,r.date,r.therapist,...(mode==='reports'?[r.cycle,r.eff+' / '+r.planned]:[]),r.campisi_status==='matched'?'CAMPISI':r.campisi_status==='none'?'NO CAMPISI':'Da verificare',r.detail].forEach(v=>row.append(el('td',String(v??''))));";
+  const at=body.indexOf(original);
+  if(at<0||body.indexOf(original,at+original.length)!==-1)return html;
+  const replacement=String.raw`[r.patient,r.id,r.date,r.therapist,...(mode==='reports'?[r.cycle,r.eff+' / '+r.planned]:[]),r.campisi_status==='matched'?'CAMPISI':r.campisi_status==='none'?'NO CAMPISI':'Da verificare',r.detail].forEach((v,column)=>{
+ const cell=el('td',String(v??''));
+ const url=column===0&&typeof r.patient_url==='string'&&r.patient_url===r.patient_url.trim()&&/^https:\/\/igea\.dnamed\.ch\/patients\/view\/[1-9]\d*\/?$/.test(r.patient_url)?r.patient_url:'';
+ if(url){
+  const link=el('a',String(v??''));link.href=url;link.target='_blank';link.rel='noopener noreferrer';
+  link.title='Apri la scheda paziente in DnaMed';
+  link.style.cssText='color:#1161a0;text-decoration:underline;text-underline-offset:2px;font-weight:600';
+  link.setAttribute('data-cigea-dnamed-patient-link','true');cell.replaceChildren(link);
+ }
+ row.append(cell);
+});`;
+  const changed=body.slice(0,at)+replacement+body.slice(at+original.length);
+  return html.slice(0,match.index)+match[1]+changed+match[4]+html.slice(match.index+match[0].length);
+ }catch(_){return html;}
+}
 async function launch(s){
  s=await verify(s);
  if(s.user.must_change_password===true){beginPasswordChange(s);return;}
@@ -65,9 +92,10 @@ async function launch(s){
  if(!r.ok)throw Error('Il file privato non e disponibile o non sei autorizzato. Contatta l’amministratore.');
  const html=await r.text();
  if(!/^\s*<!doctype html>/i.test(html)||!html.includes('cigea-auth-gate-runtime')||!html.includes('cigea-module-bundle'))throw Error('Il file del gestionale non e valido.');
+ const launchHtml=withDnamedPatientLinks(html);
  // Preserve the current HTTPS path, query string and session used by the original app.
  save(s);
- document.open();document.write(html);document.close();
+ document.open();document.write(launchHtml);document.close();
 }
 function failed(e){clear();status.textContent=e?.message||'Accesso non riuscito.';busy(false);}
 form.addEventListener('submit',async e=>{
