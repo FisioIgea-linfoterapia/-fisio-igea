@@ -84,6 +84,100 @@ function withDnamedPatientLinks(html){
   return html.slice(0,match.index)+match[1]+changed+match[4]+html.slice(match.index+match[0].length);
  }catch(_){return html;}
 }
+function patchIndividualReportModule(source){
+ if(source.includes('/* CIGEA_INDIVIDUAL_REPORT_SAVE_V1 */'))return source;
+ const one=(input,from,to)=>{
+  const at=input.indexOf(from);
+  if(at<0||input.indexOf(from,at+from.length)>=0)throw Error('Versione del modulo rapporti non compatibile con il salvataggio individuale.');
+  return input.slice(0,at)+to+input.slice(at+from.length);
+ };
+ const helpers=String.raw`/* CIGEA_INDIVIDUAL_REPORT_SAVE_V1 */
+ let savedBaseline=null;
+ const copyJson=value=>JSON.parse(JSON.stringify(value));
+ const own=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key);
+ const jsonObject=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
+ function sameJson(a,b){
+  if(a===b)return true;
+  if(a===null||b===null||typeof a!=='object'||typeof b!=='object')return false;
+  if(Array.isArray(a)!==Array.isArray(b))return false;
+  if(Array.isArray(a))return a.length===b.length&&a.every((value,i)=>sameJson(value,b[i]));
+  const keys=Object.keys(a);
+  return keys.length===Object.keys(b).length&&keys.every(key=>own(b,key)&&sameJson(a[key],b[key]));
+ }
+ function reportChanges(before,after){
+  if(!jsonObject(before)||!jsonObject(after))throw Error('Versione cloud di riferimento non disponibile: ricaricare dopo aver salvato il recupero.');
+  const changes=[];
+  const entry=(section,key,oldValue,newValue)=>{
+   if(sameJson(oldValue,newValue))return;
+   const op={section,key};
+   if(oldValue!==undefined)op.old=oldValue;
+   if(newValue!==undefined)op.new=newValue;
+   changes.push(op);
+  };
+  const objectMap=(a,b,section)=>{
+   for(const key of new Set([...Object.keys(a),...Object.keys(b)]))entry(section,key,own(a,key)?a[key]:undefined,own(b,key)?b[key]:undefined);
+  };
+  function keyed(items){
+   if(!Array.isArray(items))throw Error('Archivio non valido.');
+   const result=new Map();
+   for(const item of items){
+    const id=String(item?.id??'');
+    if(!id||result.has(id))throw Error('Identificativo mancante o duplicato: salvataggio interrotto.');
+    result.set(id,item);
+   }
+   return result;
+  }
+  for(const key of new Set([...Object.keys(before),...Object.keys(after)])){
+   const a=own(before,key)?before[key]:undefined,b=own(after,key)?after[key]:undefined;
+   if(sameJson(a,b))continue;
+   if((key==='rows'||key==='fisioigeaSavedReports')&&Array.isArray(a)&&Array.isArray(b)){
+    const section=key==='rows'?'rows':'reports',oldMap=keyed(a),newMap=keyed(b);
+    const start=changes.length;
+    for(const id of new Set([...oldMap.keys(),...newMap.keys()]))entry(section,id,oldMap.get(id),newMap.get(id));
+    // An administrative bulk update or an intentional reorder uses a guarded root change.
+    const expected=[...oldMap.keys()].filter(id=>newMap.has(id)).concat([...newMap.keys()].filter(id=>!oldMap.has(id)));
+    const actual=[...newMap.keys()];
+    if(changes.length-start>200||!sameJson(expected,actual)){
+     changes.splice(start);entry('root',key,a,b);
+    }
+   }else if(key==='patientProfiles'&&jsonObject(a)&&jsonObject(b)){
+    const start=changes.length;objectMap(a,b,'profiles');
+    if(changes.length-start>200){changes.splice(start);entry('root',key,a,b);}
+   }else if(key==='fisioigeaSavedReports'&&a===undefined&&Array.isArray(b)){
+    for(const [id,item] of keyed(b))entry('reports',id,undefined,item);
+   }else if(key==='patientProfiles'&&a===undefined&&jsonObject(b))objectMap({},b,'profiles');
+   else entry('root',key,a,b);
+  }
+  if(changes.length>250){
+   // Preserve atomicity for large administrative imports; never silently drop changes.
+   return [...new Set([...Object.keys(before),...Object.keys(after)])].filter(key=>!sameJson(own(before,key)?before[key]:undefined,own(after,key)?after[key]:undefined)).map(key=>{
+    const op={section:'root',key};if(own(before,key))op.old=before[key];if(own(after,key))op.new=after[key];return op;
+   });
+  }
+  return changes;
+ }
+`;
+ source=one(source,' async function loadCloud(){',helpers+' async function loadCloud(){');
+ source=one(source,'  const payload=data.payload||{};','  const payload=data.payload||{};\n  savedBaseline=copyJson(payload);');
+ source=one(source,"   const {data,error:e}=await client.rpc('rapporti_pm_save',{p_payload:snapshot,p_revision:revision});",String.raw`   if(!savedBaseline)throw Error('Versione cloud di riferimento mancante.');
+   const changes=reportChanges(savedBaseline,snapshot);
+   if(!changes.length){label('Cloud: salvato');batch.forEach(item=>item.resolve({revision}));return;}
+   const {data,error:e}=await client.rpc('rapporti_pm_save_delta',{p_changes:changes,p_revision:revision});`);
+ source=one(source,'   revision=data[0].revision;\n   label(\'Cloud: salvato\');',"   revision=data[0].revision;\n   savedBaseline=snapshot;\n   label('Cloud: salvato');");
+ return source;
+}
+function withIndividualReportSave(html){
+ const matches=[...html.matchAll(/(<script\b[^>]*\sid\s*=\s*(["'])cigea-suite-runtime\2[^>]*>)([\s\S]*?)(<\/script\s*>)/g)];
+ if(matches.length!==1)throw Error('Modulo rapporti protetto non riconosciuto.');
+ const match=matches[0],body=match[3];
+ if(body.includes('function patchIndividualReportModule('))return html;
+ const original="  decoded.set(id,new TextDecoder('utf-8',{fatal:true}).decode(bytes));";
+ const at=body.indexOf(original);
+ if(at<0||body.indexOf(original,at+original.length)>=0)throw Error('Versione protetta del gestionale non compatibile.');
+ const replacement="  const decodedSource=new TextDecoder('utf-8',{fatal:true}).decode(bytes);\n  decoded.set(id,id==='mancanti'?patchIndividualReportModule(decodedSource):decodedSource);";
+ const changed=patchIndividualReportModule.toString()+'\n'+body.slice(0,at)+replacement+body.slice(at+original.length);
+ return html.slice(0,match.index)+match[1]+changed+match[4]+html.slice(match.index+match[0].length);
+}
 async function launch(s){
  s=await verify(s);
  if(s.user.must_change_password===true){beginPasswordChange(s);return;}
@@ -92,7 +186,7 @@ async function launch(s){
  if(!r.ok)throw Error('Il file privato non e disponibile o non sei autorizzato. Contatta l’amministratore.');
  const html=await r.text();
  if(!/^\s*<!doctype html>/i.test(html)||!html.includes('cigea-auth-gate-runtime')||!html.includes('cigea-module-bundle'))throw Error('Il file del gestionale non e valido.');
- const launchHtml=withDnamedPatientLinks(html);
+ const launchHtml=withIndividualReportSave(withDnamedPatientLinks(html));
  // Preserve the current HTTPS path, query string and session used by the original app.
  save(s);
  document.open();document.write(launchHtml);document.close();
